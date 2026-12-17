@@ -19,7 +19,7 @@ Clone this repository onto any brand-new Mac or Linux computer and run `./instal
 | Layer | Tooling | Highlights |
 | :--- | :--- | :--- |
 | **Shell & Prompt** | **Bash 5.3** + **Starship** + **Readline** + **`fzf`** | Two-line developer prompt with **SauceCodePro Nerd Font** icons, smart Git-root truncation, Git dirty/staged/ahead-behind badges, active runtime/venv versions, slow-command timer (`>2s`), SSH-only `user@host`, live `[I]`/`[N]` `vi`-mode badge with beam/block cursor switching, and `Ctrl-R` fuzzy history search. |
-| **Multiplexer** | **`tmux` 3.x+** (plus classic `.screenrc`) | Uses `Ctrl-a` prefix just like GNU `screen`, `100,000` line scrollback, `K` to kill, `Escape` for `vi` copy-mode (yanks via universal `bin/dev-copy` to macOS `pbcopy`, Linux `wl-copy`/`xclip`, and SSH OSC 52), bottom `[ host ][ windows ][ loadavg ][ date time ]` bar, seamless `Ctrl-h/j/k/l` navigation with Neovim, and `Ctrl-a g` floating popup for `agy`. |
+| **Multiplexer** | **`tmux` 3.x+** (plus classic `.screenrc`) | Uses `Ctrl-a` prefix just like GNU `screen`, `100,000` line scrollback, `Ctrl-a x` to kill pane, `Ctrl-a H/J/K/L` repeatable resizing, `Escape` for `vi` copy-mode (yanks via universal `bin/dev-copy` to macOS `pbcopy`, Linux `wl-copy`/`xclip`, and SSH OSC 52), bottom `[ host ][ windows ][ loadavg ][ date time ]` bar, seamless `Ctrl-h/j/k/l` navigation with Neovim, and `Ctrl-a g` floating popup for `agy`. |
 | **Editor** | **Neovim 0.12+** (plus classic `.vimrc`) | Single-file `~/.config/nvim/init.lua` preserving classic `.vimrc` preferences (`4`-space tabs, `mouse=""` disabled for clean terminal copy/paste, cursor restore, `:DiffOrig`) + persistent undo, live `:%s` preview, Treesitter, Telescope (`<Space>ff`, `<Space>fg`), Gitsigns, Oil (`-`), and real-time `agy` buffer auto-reload. |
 | **AI Agent Bridge** | **Antigravity CLI (`agy`)** + **`ade`** | Launch a full side-by-side `nvim` + `agy` workspace with `ade` (or `tdev`), summon a floating `agy` popup with `Ctrl-a g`, and send `@file` or `@file#L10-L25` selections straight from Neovim to `agy` with `<Space>af` and `<Space>as` (with smart shell fallback if `agy` is not yet installed). |
 
@@ -109,29 +109,29 @@ When you run `./install.sh`, the interactive wizard walks you through **6 quick 
 
 ### Step 4: Installed File Map & Automatic Backups
 
-Before modifying any file in your home directory, `./install.sh` creates a timestamped snapshot of your existing dotfiles in:
+Before modifying any non-symlink file in your home directory, `./install.sh` creates a timestamped snapshot of your existing dotfiles in:
 ```text
 ~/.dev-env-backup/<YYYYMMDD-HHMMSS>/
 ```
 
-It then installs the following files:
+Static configurations are **symlinked** directly into this repository (so edits made via `ednv`, `edtm`, `edsh`, or `edal` stay tracked in Git with zero drift), while machine-specific templates (`*.tmpl`) are rendered into place:
 
-| Destination Path in `$HOME` | Source in Repository | Purpose |
-| :--- | :--- | :--- |
-| `~/.bash_profile` | `templates/bash/bash_profile.tmpl` | Login shell startup, PATH, Homebrew/Linux completions, `gcloud` SDK, `~/.secrets` loader, optional `tmux` prompt. |
-| `~/.bashrc` | `templates/bash/bashrc.tmpl` | Interactive shell config: `EDITOR=nvim`, 100k deduplicated history, `set -o vi`, `fzf`, and Starship init. |
-| `~/.alias` | `templates/bash/alias.tmpl` | Portable Mac & Linux aliases (`tdev`, `clip`, `l`, `update`, `pf`, `ducks`, Git shortcuts). |
-| `~/.alias_kubectl` | `templates/bash/alias_kubectl` | Comprehensive `kubectl` shortcut aliases (`k`, `kgpo`, `klo`, etc.). |
-| `~/.inputrc` | `templates/bash/inputrc` | GNU Readline `vi`-mode `[I]`/`[N]` prompt badge, beam/block cursor shape switching, and prefix history search. |
-| `~/.secrets` *(chmod 600)* | `templates/bash/secrets.example` | Untracked private file for `HOMEBREW_GITHUB_API_TOKEN` and sensitive API keys. |
-| `~/.config/starship.toml` | `templates/starship/starship.toml` | Two-line developer prompt configuration. |
-| `~/.tmux.conf` | `templates/tmux/tmux.conf` | `tmux` 3.x+ config (`Ctrl-a` prefix, `dev-copy` clipboard, `Ctrl-h/j/k/l` navigation, `Ctrl-a g` `agy` popup). |
-| `~/.screenrc` | `templates/tmux/screenrc` | Classic GNU `screen` fallback configuration. |
-| `~/.config/nvim/init.lua` | `templates/nvim/init.lua` | Single-file Neovim 0.12+ config (Telescope, Gitsigns, Oil, Treesitter, and `agy` IPC bridge). |
-| `~/.vimrc` | `templates/nvim/vimrc` | Classic Vim fallback configuration. |
-| `~/.gemini/antigravity-cli/settings.json` | `templates/antigravity/settings.json.tmpl` | Antigravity CLI config (`editor: "nvim"`, `editorMode: "vim"`, GCP project, `trustedWorkspaces`). |
-| `~/bin/ade` | `bin/ade` | Launches the 2-window `tmux` + `nvim` + `agy` workspace (aliased to `tdev`). |
-| `~/bin/dev-copy` | `bin/dev-copy` | Universal clipboard helper supporting `pbcopy`, `wl-copy`, `xclip`/`xsel`, and SSH OSC 52 (aliased to `clip`). |
+| Destination Path in `$HOME` | Source in Repository | Mode | Purpose |
+| :--- | :--- | :--- | :--- |
+| `~/.bash_profile` | `templates/bash/bash_profile.tmpl` | Rendered | Login shell entrypoint (sources `~/.bashrc`, iTerm2 integration, optional `tmux`/`screen` startup prompt). |
+| `~/.bashrc` | `templates/bash/bashrc` | Symlink | Unified interactive config (idempotent `PATH`, `EDITOR=nvim`, completions, `gcloud`, 100k history, `fzf`+`fd`, Starship). |
+| `~/.alias` | `templates/bash/alias` | Symlink | Portable Mac & Linux aliases (`tdev`, `clip`, `l`, `update`, `pf`, `ducks`, `gmm`, Git shortcuts). |
+| `~/.alias_kubectl` | `templates/bash/alias_kubectl` | Symlink | Comprehensive `kubectl` shortcut aliases (`k`, `kgpo`, `klo`, etc.). |
+| `~/.inputrc` | `templates/bash/inputrc` | Symlink | GNU Readline `vi`-mode `[I]`/`[N]` prompt badge, beam/block cursor shape switching, and prefix history search. |
+| `~/.secrets` *(chmod 600)* | `templates/bash/secrets.example` | Private | Untracked private file for `HOMEBREW_GITHUB_API_TOKEN` and sensitive API keys. |
+| `~/.config/starship.toml` | `templates/starship/starship.toml` | Symlink | Two-line developer prompt configuration. |
+| `~/.tmux.conf` | `templates/tmux/tmux.conf` | Symlink | `tmux` 3.x+ config (`Ctrl-a` prefix, `dev-copy` clipboard, `allow-passthrough`, `Ctrl-h/j/k/l`, `Ctrl-a g` popup). |
+| `~/.screenrc` | `templates/tmux/screenrc` | Symlink | Classic GNU `screen` fallback configuration. |
+| `~/.config/nvim/init.lua` | `templates/nvim/init.lua` | Symlink | Single-file Neovim 0.12+ config (Treesitter, Telescope, Gitsigns, Oil, `unnamedplus` clipboard, and `agy` IPC bridge). |
+| `~/.vimrc` | `templates/nvim/vimrc` | Symlink | Classic Vim fallback configuration. |
+| `~/.gemini/antigravity-cli/settings.json` | `templates/antigravity/settings.json.tmpl` | Merged | Antigravity CLI config (`editor: "nvim"`, `editorMode: "vim"`, GCP project, `trustedWorkspaces`). |
+| `~/bin/ade` | `bin/ade` | Symlink | Launches the 2-window `tmux` + `nvim` + `agy` workspace and isolated `Ctrl-a g` popup (aliased to `tdev`). |
+| `~/bin/dev-copy` | `bin/dev-copy` | Symlink | Universal clipboard helper supporting `pbcopy`, `wl-copy`, `xclip`/`xsel`, and SSH OSC 52 (aliased to `clip`). |
 
 ---
 
@@ -227,9 +227,9 @@ This creates (or reattaches to) a `tmux` session named `dev-<repo-name>` with tw
 | **Toggle last active window** | `Ctrl-a Ctrl-a` | Identical to `screen` |
 | **Send literal `Ctrl-a`** | `Ctrl-a a` | Increments numbers in `nvim` or jumps to start of line |
 | **New window (current dir)** | `Ctrl-a c` | Opens Bash 5.3 in the current pane's directory |
-| **Interactive window list** | `Ctrl-a "` or `Ctrl-a w` | Visual tree preview of all sessions & windows |
+| **Interactive window list** | `Ctrl-a "` , `Ctrl-a '` or `Ctrl-a w` | Visual tree preview of all sessions & windows |
 | **Rename current window** | `Ctrl-a A` | Identical to `screen` |
-| **Kill current pane/window** | `Ctrl-a K` | Prompts for `(y/n)` confirmation (from `.screenrc`) |
+| **Kill current pane/window** | `Ctrl-a x` | Prompts for `(y/n)` confirmation (frees `Ctrl-a K` for pane resize) |
 | **Split horizontally (left/right)**| `Ctrl-a \|` or `Ctrl-a h` | Preserves current working directory |
 | **Split vertically (top/bottom)** | `Ctrl-a -` or `Ctrl-a v` | Preserves current working directory |
 | **Seamless pane/split move** | `Ctrl-h / j / k / l` | **No `Ctrl-a` needed!** Moves across `nvim` splits & `tmux` panes |
@@ -264,7 +264,7 @@ This creates (or reattaches to) a `tmux` session named `dev-<repo-name>` with tw
 | **Recent files** | `<Space>fr` | Jump to recently edited files |
 | **Edit directory as buffer** | `-` | Opens parent directory in `oil.nvim` (rename/delete files like text, `:w` to save) |
 | **Next / Prev Git hunk** | `]c` / `[c` | Jump between lines changed by you or `agy` |
-| **Preview / Reset Git hunk** | `<Space>hp` / `<Space>hr` | Inline diff popup or revert hunk under cursor |
+| **Preview / Reset / Blame hunk**| `<Space>hp` / `<Space>hr` / `<Space>hb` | Inline diff popup, revert hunk under cursor, or full commit blame |
 | **Diff unsaved buffer vs disk**| `:DiffOrig` | Your classic `.vimrc` side-by-side diff command |
 | **Live substitution preview** | `:%s/old/new/g` | Splits a live preview window as you type the replacement |
 | **Clear search highlight** | `<Esc>` | Clears `hlsearch` highlighting in Normal mode |
@@ -324,6 +324,7 @@ nvim --headless -c 'lua assert(pcall(require, "telescope")); assert(pcall(requir
 
 ```text
 dev-env/
+├── .github/workflows/ci.yml               # GitHub Actions CI (shellcheck, dry-run, tmux & PII checks)
 ├── README.md                              # Overview, detailed installation guide & cheatsheets
 ├── TUTORIAL.md                            # Complete training guide & exercises for the new toolset
 ├── WALKTHROUGH.md                         # Step-by-step tour & verification checklist
@@ -335,25 +336,25 @@ dev-env/
 ├── CODE_OF_CONDUCT.md                     # Contributor Covenant Code of Conduct
 ├── SECURITY.md                            # Security policy & secret isolation design
 ├── CHANGELOG.md                           # Release history
-├── install.sh                             # Turnkey macOS & Linux installer, backup & template renderer
+├── install.sh                             # Turnkey macOS & Linux installer, symlinker, backup & template renderer
 ├── bin/
-│   ├── ade                                # Antigravity Dev Environment tmux workspace launcher
+│   ├── ade                                # Antigravity Dev Environment tmux launcher & isolated popup helper
 │   └── dev-copy                           # Universal clipboard helper (pbcopy, wl-copy, xclip, OSC 52)
 └── templates/
     ├── bash/
-    │   ├── bash_profile.tmpl              # Login shell config (loads ~/.bashrc, ~/.alias, ~/.secrets)
-    │   ├── bashrc.tmpl                    # Interactive Bash 5.3 config (nvim, fzf, Starship, 100k history)
-    │   ├── alias.tmpl                     # Portable shell aliases & functions
+    │   ├── bash_profile.tmpl              # Login shell template (sources ~/.bashrc + optional tmux prompt)
+    │   ├── bashrc                         # Unified interactive Bash 5+ config (PATH, completions, fzf+fd, Starship)
+    │   ├── alias                          # Portable shell aliases & functions (gmm, clip, tdev, update, pf)
     │   ├── alias_kubectl                  # Standard kubectl aliases
     │   ├── inputrc                        # Readline vi-mode [I]/[N] indicator & cursor shape control
     │   └── secrets.example                # Documented template for ~/.secrets
     ├── starship/
     │   └── starship.toml                  # Two-line developer prompt configuration
     ├── tmux/
-    │   ├── tmux.conf                      # Modern tmux 3.7+ configuration (Ctrl-a prefix + agy popups)
+    │   ├── tmux.conf                      # Modern tmux 3.x+ configuration (Ctrl-a prefix + agy popups)
     │   └── screenrc                       # Classic GNU Screen configuration
     ├── nvim/
-    │   ├── init.lua                       # Single-file Neovim 0.12 configuration + agy bridge
+    │   ├── init.lua                       # Single-file Neovim 0.12+ configuration + Treesitter + agy bridge
     │   └── vimrc                          # Classic Vim configuration
     └── antigravity/
         └── settings.json.tmpl             # Scrubbed Antigravity CLI configuration template

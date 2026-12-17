@@ -116,8 +116,9 @@ dev-env/templates on  main [!2 +1 ?1 ⇡1] via 🐍 v3.12.4 (venv) took 4s
 - Use `Up`/`Down` (or `Ctrl-k`/`Ctrl-j` or `Ctrl-p`/`Ctrl-n`) to select a command:
   - Press **`Enter`** to paste the command onto your prompt so you can review or edit it before running.
 
-#### 2. `Ctrl-T` — Fuzzy File Picker (Insert Paths into Current Command)
+#### 2. `Ctrl-T` — Fuzzy File Picker (Powered by `fd`, Respects `.gitignore`)
 - Suppose you want to open or `cat` or `git add` a deeply nested file, like `templates/antigravity/settings.json.tmpl`.
+- Because `~/.bashrc` wires `FZF_CTRL_T_COMMAND` and `FZF_ALT_C_COMMAND` directly to **`fd`**, `fzf` automatically skips `.git/`, `node_modules/`, and build artifacts!
 - Type `nvim ` (with a trailing space) and press **`Ctrl-T`**.
 - Type `settmpl` or `antig` — `fzf` highlights `templates/antigravity/settings.json.tmpl`.
 - Press **`Enter`**, and the full path is inserted right after `nvim `!
@@ -215,9 +216,9 @@ Every classic `screen` key chord is preserved in `~/.tmux.conf`:
 - **`Ctrl-a c`**: Create a new window (automatically opens in the current pane's directory!).
 - **`Ctrl-a Ctrl-a`** (or `Ctrl-a l`): Flip back and forth between the current and last active window.
 - **`Ctrl-a 0` .. `9`** (or `Ctrl-a n` / `Ctrl-a p`): Jump to window by number, or next/previous window.
-- **`Ctrl-a "`** (or `Ctrl-a w`): Open an interactive visual tree of all sessions, windows, and panes with live preview.
+- **`Ctrl-a "`** (or `Ctrl-a '` / `Ctrl-a w`): Open an interactive visual tree of all sessions, windows, and panes with live preview.
 - **`Ctrl-a A`**: Rename the current window.
-- **`Ctrl-a K`**: Kill the current pane/window (with a `(y/n)` safety prompt).
+- **`Ctrl-a x`**: Kill the current pane/window (with a `(y/n)` safety prompt; frees `Ctrl-a K` for pane resizing).
 - **`Ctrl-a d`**: Detach from the session (leave everything running in the background).
 - **`Ctrl-a a`**: Send a literal `Ctrl-a` to the underlying program (e.g., to increment a number in `nvim` or jump to the start of a line).
 
@@ -336,8 +337,8 @@ This creates (or reattaches to) a persistent per-repository `tmux` session (`dev
 ### 2. Summon `agy` From Anywhere (`Ctrl-a g` & `Ctrl-a G`)
 - **`Ctrl-a g` (Floating `agy` Popup)**:
   - Whether you are in Window 1 (`shell`) debugging a test failure or have Neovim zoomed full-screen, press **`Ctrl-a g`**.
-  - An `85% x 85%` floating popup appears over your terminal, attached to a persistent `agy-<repo>` session.
-  - Ask `agy` a question or give it a task, then press **`Ctrl-a d`** (or close the popup) to hide it while it works in the background. Press **`Ctrl-a g`** again anytime to check on it!
+  - An `85% x 85%` floating popup appears over your terminal, running in an isolated persistent `agy-<repo>` session (`ade --popup`).
+  - Ask `agy` a question or give it a task, then press **`Ctrl-a g`** again (or **`Ctrl-a d`**) to cleanly hide the popup while `agy` keeps working in the background! Press **`Ctrl-a g`** anytime to bring it back.
 - **`Ctrl-a G` (Right-Hand `agy` Split)**:
   - Opens a `38%` right-hand side split running `agy` in the current pane's working directory.
 
@@ -387,11 +388,12 @@ git rev-parse --short HEAD | clip
 | **`whatsmyip`** | `curl -s api.ipify.org \| jq -r .ip` | Prints your current public external IPv4/IPv6 address. |
 | **`update`** | OS-aware system & package updater | Runs `softwareupdate` + `brew upgrade` on macOS, or `apt`/`dnf`/`pacman`/`apk` upgrade on Linux. |
 | **`pf [dir]`** | Open in graphical file manager | Opens directory in Path Finder / Finder on macOS, or `xdg-open` on Linux. |
-| **`edal` / `srcal`** | Edit / reload `~/.alias` | Quickly add a new alias in Neovim and reload it in your current shell. |
-| **`edsh` / `srcsh`** | Edit / reload `~/.bashrc` | Quickly edit `~/.bashrc` in Neovim and reload it. |
-| **`ednv`** | `nvim ~/.config/nvim/init.lua` | Open your Neovim configuration directly. |
-| **`edtm`** | `nvim ~/.tmux.conf` | Open your `tmux` configuration directly. |
+| **`edal` / `srcal`** | Edit / reload `~/.alias` | Edits the symlinked repo file directly in Neovim (`git diff` tracks your tweaks!) and reloads it. |
+| **`edsh` / `srcsh`** | Edit / reload `~/.bashrc` | Edits the symlinked repo `~/.bashrc` directly in Neovim and reloads it. |
+| **`ednv`** | `nvim ~/.config/nvim/init.lua` | Edits your symlinked Neovim configuration directly in the `dev-env` repo. |
+| **`edtm`** | `nvim ~/.tmux.conf` | Edits your symlinked `tmux` configuration directly in the `dev-env` repo. |
 | **`g` / `gs` / `gl` / `gp` / `gf`** | `git` / `status` / `pull` / `push` / `fetch --prune` | Fast 2-letter Git muscle-memory shortcuts. |
+| **`gmm`** | Auto-merge `main` or `master` | Automatically detects your repo's default branch (`main` vs. `master`) and merges it. |
 | **`k` / `kgpo` / `klo` / `kex`** | `kubectl` shortcuts (`~/.alias_kubectl`) | Full suite of standard Kubernetes CLI shortcuts (`kgpo` = get pods, `klo` = logs -f, etc.). |
 
 ---

@@ -1,0 +1,51 @@
+# Copyright 2026 The Gino's Super Dev Env Authors
+# SPDX-License-Identifier: Apache-2.0
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install verification tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y shellcheck tmux
+
+      - name: Install verification tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install shellcheck tmux
+
+      - name: ShellCheck executable scripts
+        run: shellcheck install.sh bin/ade bin/dev-copy
+
+      - name: Bash syntax check
+        run: bash -n install.sh bin/ade bin/dev-copy templates/bash/bashrc templates/bash/alias templates/bash/bash_profile.tmpl
+
+      - name: Validate install.sh --dry-run --defaults
+        run: ./install.sh --dry-run --defaults
+
+      - name: Validate tmux.conf syntax
+        run: |
+          tmux -L ci-dev-env -f templates/tmux/tmux.conf new-session -d -s ci_test
+          tmux -L ci-dev-env kill-server
+
+      - name: Repository PII & secret scrub check
+        run: |
+          ! git grep -iE "ghp_[A-Za-z0-9_]+|/(Users|home)/[A-Za-z0-9._-]+/"

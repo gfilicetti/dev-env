@@ -5,6 +5,28 @@ All notable changes to **Gino's Super Dev Env (`dev-env`)** will be documented i
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-16
+
+### Added
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Automated verification on `ubuntu-latest` and `macos-latest` running `shellcheck`, `bash -n`, `./install.sh --dry-run --defaults`, `tmux` config validation, and repository-wide PII/secret scrub checks.
+- **Symlink Dotfile Architecture (`install.sh`)**: Static configs (`bashrc`, `alias`, `alias_kubectl`, `inputrc`, `starship.toml`, `tmux.conf`, `screenrc`, `init.lua`, `vimrc`, `bin/ade`, `bin/dev-copy`) are now symlinked directly to the repository so edits via `ednv`/`edtm`/`edsh`/`edal` stay tracked in Git; only `bash_profile.tmpl` and `settings.json.tmpl` are rendered as templates.
+- **Isolated `Ctrl-a g` Popup Helper (`bin/ade --popup`)**: Uses a dedicated `-L agy-popup` `tmux` socket with `$TMUX` unset, `status off`, and `Ctrl-a g`/`Ctrl-a d` bound to `detach-client` so toggling the floating `agy` popup never conflicts with the outer `tmux` session.
+
+### Fixed
+- **`tmux.conf` Collisions & Terminal Features**:
+  - Resolved `Ctrl-a K` collision by moving Kill Pane (with confirmation) to `Ctrl-a x` while preserving `Ctrl-a H/J/K/L` for repeatable pane resizing.
+  - Bound both `Ctrl-a "` and `Ctrl-a '` to `choose-tree -Zw`.
+  - Added `set -as terminal-features ",*:RGB"` for universal TrueColor and `set -g allow-passthrough on` for `bin/dev-copy` OSC 52 passthrough inside `tmux 3.3+`.
+- **Neovim (`templates/nvim/init.lua`)**:
+  - Added `opt.clipboard = "unnamedplus"`, `nvim-treesitter` (with graceful compiler fallback), Telescope `<C-j>`/`<C-k>` insert navigation, and Gitsigns `<Space>hb` line blame.
+- **Bash & Aliases (`templates/bash/`)**:
+  - Removed leading `.` from `PATH` (security fix) and added idempotent `PATH` deduplication.
+  - Unified interactive setup in `templates/bash/bashrc` so Linux non-login terminals receive completions and `gcloud` SDK without double-sourcing on macOS login shells.
+  - Wired `fzf` (`FZF_DEFAULT_COMMAND`, `FZF_CTRL_T_COMMAND`, `FZF_ALT_C_COMMAND`) to `fd` and guarded `fzf --bash` against older system `fzf` versions.
+  - Removed broken `nc="netcat"` and legacy `macvim`/`geeknote` aliases; upgraded `gmm` to auto-detect `main` vs. `master`.
+- **Installer & Antigravity Template (`install.sh`, `settings.json.tmpl`)**:
+  - Authenticated GitHub API calls when `GH_TOKEN` is available, added `fzf --bash` version upgrade detection, fixed Linux font detection via `fc-list`, made optional Linux clipboard packages resilient, and removed stale `model`/`runningLightSpeed`/`useG1Credits` keys from `settings.json.tmpl`.
+
 ## [1.1.0] - 2026-10-20
 
 ### Added

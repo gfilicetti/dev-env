@@ -13,8 +13,8 @@ This walkthrough guides you through what **Gino's Super Dev Env** installs, how 
 - **[`install.sh`](install.sh)**: Turnkey macOS & Linux setup wizard supporting `./install.sh`, `./install.sh --defaults`, `./install.sh --dry-run`, and `./install.sh --uninstall` (instant rollback from `~/.dev-env-backup/<timestamp>`).
 - **[`bin/ade`](bin/ade)**: Workspace launcher script (also aliased to `tdev`) that starts or attaches to a per-repo `tmux` session with Neovim (left 62%), Antigravity CLI `agy` (right 38%, with automatic fallback to an interactive Bash shell if `agy` is not installed yet), and a secondary Bash shell window.
 - **[`bin/dev-copy`](bin/dev-copy)**: Universal clipboard helper (also aliased to `clip`) that pipes `tmux` `copy-mode-vi` yanks and standard input to macOS `pbcopy`, Linux Wayland `wl-copy`, Linux X11 `xclip`/`xsel`, and remote SSH terminals via ANSI OSC 52 escape sequences.
-- **Scrubbed Templates (`templates/`)**:
-  - [`templates/bash/bash_profile.tmpl`](templates/bash/bash_profile.tmpl), [`bashrc.tmpl`](templates/bash/bashrc.tmpl), [`alias.tmpl`](templates/bash/alias.tmpl), [`alias_kubectl`](templates/bash/alias_kubectl), [`inputrc`](templates/bash/inputrc), and [`secrets.example`](templates/bash/secrets.example)
+- **Scrubbed Configs & Templates (`templates/`)**:
+  - [`templates/bash/bash_profile.tmpl`](templates/bash/bash_profile.tmpl), [`bashrc`](templates/bash/bashrc), [`alias`](templates/bash/alias), [`alias_kubectl`](templates/bash/alias_kubectl), [`inputrc`](templates/bash/inputrc), and [`secrets.example`](templates/bash/secrets.example)
   - [`templates/starship/starship.toml`](templates/starship/starship.toml)
   - [`templates/tmux/tmux.conf`](templates/tmux/tmux.conf) & [`screenrc`](templates/tmux/screenrc)
   - [`templates/nvim/init.lua`](templates/nvim/init.lua) & [`vimrc`](templates/nvim/vimrc)
@@ -30,9 +30,9 @@ This walkthrough guides you through what **Gino's Super Dev Env** installs, how 
   - `SauceCodePro Nerd Font` (`~/Library/Fonts` on macOS or `~/.local/share/fonts` on Linux)
 - **Secrets Isolated**:
   - Private tokens (such as `HOMEBREW_GITHUB_API_TOKEN`) are isolated in `~/.secrets` with `chmod 600` permissions and never tracked in Git.
-- **Dotfiles Backed Up & Installed**:
-  - Previous dotfiles are automatically backed up to `~/.dev-env-backup/<YYYYMMDD-HHMMSS>/`.
-  - Live configs deployed to `~/.bash_profile`, `~/.bashrc`, `~/.alias`, `~/.inputrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.config/nvim/init.lua`, `~/bin/ade`, and `~/.gemini/antigravity-cli/settings.json`.
+- **Dotfiles Backed Up & Symlinked**:
+  - Previous non-symlink dotfiles are automatically backed up to `~/.dev-env-backup/<YYYYMMDD-HHMMSS>/`.
+  - Static configs (`~/.bashrc`, `~/.alias`, `~/.inputrc`, `~/.config/starship.toml`, `~/.tmux.conf`, `~/.config/nvim/init.lua`, `~/bin/ade`, `~/bin/dev-copy`) are symlinked directly into the repo so edits stay tracked in Git; `~/.bash_profile` and `~/.gemini/antigravity-cli/settings.json` are rendered from templates.
 
 ---
 

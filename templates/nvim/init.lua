@@ -44,8 +44,11 @@ opt.signcolumn = "yes"
 opt.scrolloff = 6
 opt.updatetime = 250
 
--- Keep mouse disabled so native iTerm2 selection & copy/paste always works
+-- Keep mouse disabled so native terminal selection & copy/paste always works
 opt.mouse = ""
+
+-- Sync yanks and pastes with the system clipboard (macOS, Linux, and OSC 52)
+opt.clipboard = "unnamedplus"
 
 -- Backups, Swap & Persistent Undo (upgraded from ~/.vimrc)
 opt.writebackup = true
@@ -228,11 +231,50 @@ require("lazy").setup({
     -- Nerd Font icons for Telescope and status UI
     { "nvim-tree/nvim-web-devicons", lazy = true },
 
+    -- Treesitter: Modern syntax highlighting (falls back cleanly if no C compiler is present)
+    {
+        "nvim-treesitter/nvim-treesitter",
+        branch = "master",
+        build = function()
+            if vim.fn.executable("cc") == 1 or vim.fn.executable("gcc") == 1 or vim.fn.executable("clang") == 1 then
+                pcall(vim.cmd, "TSUpdate")
+            end
+        end,
+        config = function()
+            local has_compiler = vim.fn.executable("cc") == 1
+                or vim.fn.executable("gcc") == 1
+                or vim.fn.executable("clang") == 1
+            local ok, ts_configs = pcall(require, "nvim-treesitter.configs")
+            if ok then
+                ts_configs.setup({
+                    ensure_installed = has_compiler
+                        and { "bash", "lua", "markdown", "json", "yaml", "python", "vim", "vimdoc" }
+                        or {},
+                    auto_install = false,
+                    highlight = { enable = true },
+                    indent = { enable = true },
+                })
+            end
+        end,
+    },
+
     -- Telescope: Blazing fast fuzzy file finder & ripgrep (<Space>ff, <Space>fg, <Space>fb)
     {
         "nvim-telescope/telescope.nvim",
         dependencies = { "nvim-lua/plenary.nvim" },
         config = function()
+            local telescope = require("telescope")
+            local actions = require("telescope.actions")
+            telescope.setup({
+                defaults = {
+                    mappings = {
+                        i = {
+                            ["<C-j>"] = actions.move_selection_next,
+                            ["<C-k>"] = actions.move_selection_previous,
+                        },
+                    },
+                },
+            })
             local builtin = require("telescope.builtin")
             keymap("n", "<leader>ff", builtin.find_files, { desc = "Find files" })
             keymap("n", "<leader>fg", builtin.live_grep,  { desc = "Live grep (ripgrep)" })
@@ -242,7 +284,7 @@ require("lazy").setup({
         end,
     },
 
-    -- Gitsigns: Live git gutter indicators & hunk previews (<Space>hp, <Space>hr, ]c, [c)
+    -- Gitsigns: Live git gutter indicators & hunk previews (<Space>hp, <Space>hr, <Space>hb, ]c, [c)
     {
         "lewis6991/gitsigns.nvim",
         config = function()
@@ -253,6 +295,7 @@ require("lazy").setup({
                     keymap("n", "[c", gs.prev_hunk, { buffer = bufnr, desc = "Prev git hunk" })
                     keymap("n", "<leader>hp", gs.preview_hunk, { buffer = bufnr, desc = "Preview git hunk" })
                     keymap("n", "<leader>hr", gs.reset_hunk,   { buffer = bufnr, desc = "Reset git hunk" })
+                    keymap("n", "<leader>hb", function() gs.blame_line({ full = true }) end, { buffer = bufnr, desc = "Blame current line" })
                 end,
             })
         end,

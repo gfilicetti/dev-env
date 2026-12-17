@@ -1,16 +1,16 @@
 # =============================================================================
-# ~/.alias — Gino's Super Dev Env
+# ~/.alias — Gino's Super Dev Env (macOS & Linux)
 # =============================================================================
-# Portable shell aliases & functions. Sourced by ~/.bash_profile and ~/.bashrc.
+# Portable shell aliases & functions. Sourced by ~/.bashrc.
 # Add machine-specific aliases to ~/.bashrc.local to keep this file clean.
 # =============================================================================
 
 # --- Disk, File & Editor Shortcuts -------------------------------------------
 alias ducks="du -cks * | sort -rn | head -11"
 alias edit='$EDITOR'
-alias edal='$EDITOR ~/.alias'          # Edit ~/.alias
+alias edal='$EDITOR ~/.alias'          # Edit ~/.alias (symlinked to dev-env repo)
 alias srcal='. ~/.alias'               # Reload ~/.alias
-alias edsh='$EDITOR ~/.bashrc'         # Edit ~/.bashrc
+alias edsh='$EDITOR ~/.bashrc'         # Edit ~/.bashrc (symlinked to dev-env repo)
 alias srcsh='. ~/.bashrc'              # Reload ~/.bashrc
 alias ednv='$EDITOR ~/.config/nvim/init.lua'
 alias edtm='$EDITOR ~/.tmux.conf'
@@ -25,8 +25,6 @@ if ls --color=auto >/dev/null 2>&1; then
 else
     alias l="ls -Flh -G"
 fi
-alias nc="netcat"
-alias macvim="mvim"
 alias whatsmyip="curl -s 'https://api.ipify.org?format=json' | jq -r .ip"
 alias python="python3"
 alias pip="pip3"
@@ -48,7 +46,20 @@ alias gl="git pull"
 alias gp="git push"
 alias gf="git fetch --prune"
 alias gs="git status"
-alias gmm="git merge master"
+
+# Merge the repository's default branch (auto-detects main vs master)
+gmm() {
+    local default_branch
+    default_branch="$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')"
+    if [ -z "$default_branch" ]; then
+        if git show-ref --verify --quiet refs/heads/main; then
+            default_branch="main"
+        else
+            default_branch="master"
+        fi
+    fi
+    git merge "$default_branch" "$@"
+}
 
 # --- System & Maintenance Shortcuts (OS-Aware: macOS & Linux) ----------------
 if [[ "$(uname -s)" == "Darwin" ]]; then
@@ -66,7 +77,6 @@ else
         alias update="sudo apk update && sudo apk upgrade"
     fi
 fi
-alias gn="geeknote"
 
 # --- Helper Functions --------------------------------------------------------
 

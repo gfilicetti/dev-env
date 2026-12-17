@@ -1,0 +1,132 @@
+# =============================================================================
+# ~/.bashrc — Gino's Super Dev Env (macOS & Linux)
+# =============================================================================
+# Sourced by interactive non-login shells (tmux panes, Linux GUI terminals) and
+# by ~/.bash_profile for login shells (macOS Terminal/iTerm2, SSH).
+# Configures Neovim, PATH, completions, 100k history, fzf+fd, & Starship.
+# =============================================================================
+
+# 1. Source system-wide definitions (RHEL/macOS /etc/bashrc or Debian/Ubuntu /etc/bash.bashrc)
+if [ -f /etc/bashrc ]; then
+    . /etc/bashrc
+elif [ -f /etc/bash.bashrc ]; then
+    . /etc/bash.bashrc
+fi
+
+# Silence macOS bash deprecation notice in all shells
+export BASH_SILENCE_DEPRECATION_WARNING=1
+
+# 2. Idempotent PATH setup (prevents duplicates across nested shells & tmux panes)
+_dev_env_path_prepend() {
+    case ":$PATH:" in
+        *":$1:"*) ;;
+        *) [ -d "$1" ] && export PATH="$1:$PATH" ;;
+    esac
+}
+
+if [ -x /opt/homebrew/bin/brew ]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [ -x /usr/local/bin/brew ]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+fi
+
+_dev_env_path_prepend "/usr/local/sbin"
+_dev_env_path_prepend "/usr/local/bin"
+_dev_env_path_prepend "$HOME/.dotnet/tools"
+_dev_env_path_prepend "$HOME/.local/bin"
+_dev_env_path_prepend "$HOME/bin"
+unset -f _dev_env_path_prepend
+
+# 3. Default Editor (Neovim)
+export EDITOR=nvim
+export VISUAL=nvim
+
+# 4. Load command aliases & helper functions
+if [ -f "$HOME/.alias" ]; then
+    . "$HOME/.alias"
+fi
+
+# 5. Load private tokens & secrets from untracked ~/.secrets (chmod 600)
+if [ -f "$HOME/.secrets" ]; then
+    . "$HOME/.secrets"
+fi
+
+# 6. High-capacity deduplicated command history (powers fzf Ctrl-R fuzzy search)
+export HISTSIZE=50000
+export HISTFILESIZE=100000
+export HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend
+
+# 7. Vi command-line editing mode (paired with ~/.inputrc for [I]/[N] indicator)
+set -o vi
+
+# 8. Fallback PS1 (used only if starship is not installed)
+export PS1='\u@\h:\w> '
+
+# 9. Interactive-Only Enhancements (Completions, Cloud SDK, fzf+fd, Starship)
+if [[ $- == *i* ]]; then
+    # Cross-Platform Bash Completion (macOS Homebrew & Linux system completions)
+    if type brew &>/dev/null; then
+        HOMEBREW_PREFIX="$(brew --prefix)"
+        if [[ -r "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh" ]]; then
+            source "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh"
+        else
+            for COMPLETION in "${HOMEBREW_PREFIX}/etc/bash_completion.d/"*; do
+                [[ -r "${COMPLETION}" ]] && source "${COMPLETION}"
+            done
+        fi
+    elif [ -r /usr/share/bash-completion/bash_completion ]; then
+        source /usr/share/bash-completion/bash_completion
+    elif [ -r /etc/bash_completion ]; then
+        source /etc/bash_completion
+    fi
+
+    # Google Cloud SDK (GCP CLI) setup (macOS & Linux standard locations)
+    for GCLOUD_SDK_DIR in \
+        "/usr/local/share/google-cloud-sdk" \
+        "/opt/homebrew/share/google-cloud-sdk" \
+        "/usr/share/google-cloud-sdk" \
+        "/usr/lib/google-cloud-sdk" \
+        "/snap/google-cloud-cli/current" \
+        "$HOME/google-cloud-sdk"; do
+        if [ -d "$GCLOUD_SDK_DIR" ]; then
+            [ -f "$GCLOUD_SDK_DIR/path.bash.inc" ] && source "$GCLOUD_SDK_DIR/path.bash.inc"
+            [ -f "$GCLOUD_SDK_DIR/completion.bash.inc" ] && source "$GCLOUD_SDK_DIR/completion.bash.inc"
+            break
+        fi
+    done
+
+    # pip bash completion
+    _pip_completion() {
+        COMPREPLY=( $( COMP_WORDS="${COMP_WORDS[*]}" \
+                       COMP_CWORD=$COMP_CWORD \
+                       PIP_AUTO_COMPLETE=1 "$1" ) )
+    }
+    complete -o default -F _pip_completion pip
+
+    # Wire fzf to fd when available (respects .gitignore and skips .git / node_modules)
+    if command -v fd >/dev/null 2>&1; then
+        export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+        export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+        export FZF_ALT_C_COMMAND='fd --type d --strip-cwd-prefix --hidden --follow --exclude .git'
+    fi
+
+    # fzf keybindings (Ctrl-R history, Ctrl-T files, Alt-C dirs)
+    if command -v fzf >/dev/null 2>&1; then
+        if fzf --bash >/dev/null 2>&1; then
+            eval "$(fzf --bash)"
+            # Also bind '/' in bash vi-command mode to trigger fzf history search
+            bind -m vi-command '"/": "\C-r"'
+        fi
+    fi
+
+    # Starship two-line developer prompt (skip on dumb terminals)
+    if [ "${TERM:-}" != "dumb" ] && command -v starship >/dev/null 2>&1; then
+        eval "$(starship init bash)"
+    fi
+fi
+
+# 10. Optional machine-local overrides (untracked)
+if [ -f "$HOME/.bashrc.local" ]; then
+    . "$HOME/.bashrc.local"
+fi

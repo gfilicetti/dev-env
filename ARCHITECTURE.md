@@ -43,15 +43,25 @@ Older `tmux` configurations used options removed in `tmux 2.1+` and `3.x`:
   so the `[ host ][ windows ][ loadavg ][ YYYY-MM-DD HH:MM:SS ]` status bar works identically on both macOS and Linux.
 - Cross-platform shell resolution cascades from `/bin/bash` (Linux) to `/usr/local/bin/bash` (Intel Mac Homebrew) and `/opt/homebrew/bin/bash` (Apple Silicon Mac Homebrew).
 
-### 2.2 Escape Time, Focus Events, and Cursor Shape Passthrough
-Three low-level terminal settings in `tmux.conf` are essential for Neovim and Bash `vi`-mode:
-1. **`set -sg escape-time 10`**: By default, `tmux` waits 500ms after receiving `<Esc>` to determine if it is part of a meta sequence. Lowering this to `10ms` makes switching from Insert to Normal mode in both Neovim and Bash 5.3 instantaneous.
+### 2.2 Escape Time, Focus Events, TrueColor, and Cursor/OSC 52 Passthrough
+Four low-level terminal settings in `tmux.conf` are essential for Neovim, `dev-copy`, and Bash `vi`-mode:
+1. **`set -sg escape-time 10`**: By default, `tmux` waits 500ms after receiving `<Esc>` to determine if it is part of a meta sequence. Lowering this to `10ms` makes switching from Insert to Normal mode in both Neovim and Bash 5+ instantaneous.
 2. **`set -g focus-events on`**: Instructs `tmux` to emit ANSI focus-in (`\e[I`) and focus-out (`\e[O`) sequences to panes when you move between them. Neovim hooks into `FocusGained` to run `:checktime`, immediately reloading any file edited by `agy`.
-3. **DECSCUSR Cursor Shape Passthrough**:
+3. **Universal TrueColor & OSC 52 Passthrough**:
+   ```tmux
+   set -as terminal-features ",*:RGB"
+   set -s set-clipboard on
+   set -g allow-passthrough on
+   ```
+   Enables 24-bit TrueColor across modern terminal emulators (iTerm2, Ghostty, WezTerm, Alacritty, Kitty) and permits [`bin/dev-copy`](bin/dev-copy) DCS-wrapped OSC 52 clipboard escape sequences to reach the local terminal through `tmux 3.3+` over SSH.
+4. **DECSCUSR Cursor Shape Passthrough**:
    ```tmux
    set -ag terminal-overrides ',*:Ss=\E[%p1%d q:Se=\E[2 q'
    ```
-   Allows both Neovim and GNU Readline (`~/.inputrc`) inside `tmux` to change the outer iTerm2 cursor between a thin beam (`\e[6 q`) in Insert mode and a solid block (`\e[2 q`) in Normal mode.
+   Allows both Neovim and GNU Readline (`~/.inputrc`) inside `tmux` to change the outer terminal cursor between a thin beam (`\e[6 q`) in Insert mode and a solid block (`\e[2 q`) in Normal mode.
+
+### 2.3 Isolated Floating `agy` Popup (`bin/ade --popup`)
+Running a nested `tmux` session inside `display-popup` on the same socket fails with `sessions should be nested with care` if `$TMUX` is inherited, and shares the outer prefix table. Instead, `Ctrl-a g` invokes `bin/ade --popup "#{pane_current_path}"`, which unsets `$TMUX` and attaches to a dedicated `-L agy-popup` socket with `status off` and `Ctrl-a g` / `Ctrl-a d` bound to `detach-client`. This lets you toggle the floating `agy` session cleanly without ever detaching your outer workspace.
 
 ---
 
@@ -116,9 +126,9 @@ To make `dev-env` safe to publish to a public GitHub repository:
    - No API tokens, usernames, or private project names exist anywhere in `templates/` or `bin/`.
    - Private environment variables (such as `HOMEBREW_GITHUB_API_TOKEN`) are isolated in `~/.secrets` with `0600` (`-rw-------`) file permissions and sourced at runtime by `~/.bash_profile` and `~/.bashrc`.
    - `.gitignore` blocks `.secrets`, `*.secrets`, `*.local`, and `*.bak`.
-2. **Template Rendering (`*.tmpl`)**:
-   - `templates/bash/bash_profile.tmpl` and `templates/antigravity/settings.json.tmpl` use explicit `{{GCP_PROJECT}}`, `{{GCP_LOCATION}}`, `{{WORKSPACE_DIR}}`, and `{{MULTIPLEXER_PROMPT}}` placeholders.
-   - `install.sh` auto-detects existing local settings as defaults, prompts the user interactively (or accepts `--defaults`), and renders the final files into `~` and `~/.gemini/antigravity-cli/settings.json`.
+2. **Symlinked Static Configs + Rendered Templates (`*.tmpl`)**:
+   - Static files (`templates/bash/bashrc`, `alias`, `alias_kubectl`, `inputrc`, `starship.toml`, `tmux.conf`, `screenrc`, `init.lua`, `vimrc`, `bin/ade`, `bin/dev-copy`) are **symlinked** into `$HOME` via `ln -sfn`, so editing via `ednv`/`edtm`/`edsh`/`edal` keeps changes tracked in Git with zero drift.
+   - `templates/bash/bash_profile.tmpl` and `templates/antigravity/settings.json.tmpl` use explicit `{{GCP_PROJECT}}`, `{{GCP_LOCATION}}`, `{{WORKSPACE_DIR}}`, and `{{MULTIPLEXER_PROMPT}}` placeholders rendered by `install.sh`.
 3. **Transactional Backups & Rollback**:
-   - Every run of `install.sh` snapshots existing dotfiles into `~/.dev-env-backup/<YYYYMMDD-HHMMSS>/` before writing any changes.
-   - Running `./install.sh --uninstall` restores the latest snapshot in one command.
+   - Every run of `install.sh` snapshots existing non-symlink dotfiles into `~/.dev-env-backup/<YYYYMMDD-HHMMSS>/` before writing any changes.
+   - Running `./install.sh --uninstall` removes symlinks for backed-up paths and restores the latest snapshot in one command.

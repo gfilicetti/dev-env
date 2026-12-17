@@ -38,10 +38,10 @@ YELLOW="\033[0;33m"
 RED="\033[0;31m"
 RESET="\033[0m"
 
-info()  { printf "${CYAN}[INFO]${RESET} %s\n" "$*"; }
-ok()    { printf "${GREEN}[ OK ]${RESET} %s\n" "$*"; }
-warn()  { printf "${YELLOW}[WARN]${RESET} %s\n" "$*"; }
-err()   { printf "${RED}[ERR ]${RESET} %s\n" "$*" >&2; }
+info()  { printf '%b[INFO]%b %s\n' "$CYAN" "$RESET" "$*"; }
+ok()    { printf '%b[ OK ]%b %s\n' "$GREEN" "$RESET" "$*"; }
+warn()  { printf '%b[WARN]%b %s\n' "$YELLOW" "$RESET" "$*"; }
+err()   { printf '%b[ERR ]%b %s\n' "$RED" "$RESET" "$*" >&2; }
 
 usage() {
     sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'
@@ -80,7 +80,10 @@ if [[ "$UNINSTALL" == "true" ]]; then
         err "No backup directory found at $BACKUP_ROOT"
         exit 1
     fi
-    LATEST_BACKUP="$(ls -1dt "${BACKUP_ROOT}"/* 2>/dev/null | head -n 1 || true)"
+    LATEST_BACKUP=""
+    for d in "$BACKUP_ROOT"/*; do
+        [[ -d "$d" ]] && LATEST_BACKUP="$d"
+    done
     if [[ -z "$LATEST_BACKUP" ]]; then
         err "No backups found inside $BACKUP_ROOT"
         exit 1
@@ -90,6 +93,11 @@ if [[ "$UNINSTALL" == "true" ]]; then
         find "$LATEST_BACKUP" -type f
         exit 0
     fi
+    # Remove symlinks that point into this repo before restoring regular backups
+    while IFS= read -r rel; do
+        target="$HOME/$rel"
+        [[ -L "$target" ]] && rm -f "$target"
+    done < <(cd "$LATEST_BACKUP" && find . -type f | sed 's|^\./||')
     cp -Rv "$LATEST_BACKUP/." "$HOME/"
     ok "Restore complete from $LATEST_BACKUP"
     exit 0
@@ -141,15 +149,17 @@ prompt_val() {
     local prompt_text="$1"
     local default_val="$2"
     local result=""
+    local formatted_prompt
     if [[ "$USE_DEFAULTS" == "true" ]]; then
-        printf "%s" "$default_val"
+        printf '%s' "$default_val"
         return
     fi
-    read -r -p "$(printf "${BOLD}%s${RESET} [${CYAN}%s${RESET}]: " "$prompt_text" "$default_val")" result </dev/tty || true
+    formatted_prompt="$(printf '%b%s%b [%b%s%b]: ' "$BOLD" "$prompt_text" "$RESET" "$CYAN" "$default_val" "$RESET")"
+    read -r -p "$formatted_prompt" result </dev/tty || true
     if [[ -z "$result" ]]; then
-        printf "%s" "$default_val"
+        printf '%s' "$default_val"
     else
-        printf "%s" "$result"
+        printf '%s' "$result"
     fi
 }
 
@@ -157,12 +167,17 @@ prompt_yes_no() {
     local prompt_text="$1"
     local default_ans="${2:-y}"
     if [[ "$USE_DEFAULTS" == "true" ]]; then
-        [[ "$default_ans" =~ ^[Yy] ]] && return 0 || return 1
+        if [[ "$default_ans" =~ ^[Yy] ]]; then
+            return 0
+        fi
+        return 1
     fi
     local hint="Y/n"
     [[ "$default_ans" =~ ^[Nn] ]] && hint="y/N"
     local ans=""
-    read -r -p "$(printf "${BOLD}%s${RESET} (%s): " "$prompt_text" "$hint")" ans </dev/tty || true
+    local formatted_prompt
+    formatted_prompt="$(printf '%b%s%b (%s): ' "$BOLD" "$prompt_text" "$RESET" "$hint")"
+    read -r -p "$formatted_prompt" ans </dev/tty || true
     ans="${ans:-$default_ans}"
     [[ "$ans" =~ ^[Yy] ]]
 }
@@ -188,18 +203,18 @@ DETECTED_GH_TOKEN=""
 for f in "$HOME/.secrets" "$HOME/.bash_profile"; do
     if [[ -f "$f" ]]; then
         tok="$(grep -E '^[[:space:]]*(export[[:space:]]+)?HOMEBREW_GITHUB_API_TOKEN=' "$f" 2>/dev/null | tail -n 1 | sed -E 's/.*HOMEBREW_GITHUB_API_TOKEN=["'\'']?([^"'\''[:space:]]+)["'\'']?.*/\1/' || true)"
-        if [[ -n "$tok" && "$tok" != *"YOUR_TOKEN"* ]]; then
+        if [[ -n "$tok" && "$tok" != *"YOUR_TOKEN"* && "$tok" != *"YOUR_GITHUB_PAT"* ]]; then
             DETECTED_GH_TOKEN="$tok"
             break
         fi
     fi
 done
 
-printf "\n${BOLD}======================================================================${RESET}\n"
-printf "${BOLD}   Gino's Super Dev Env — Cross-Platform Setup Wizard${RESET}\n"
-printf "${BOLD}   Detected Platform: %s (%s)${RESET}\n" "$OS_TYPE" "$ARCH_TYPE"
-printf "${BOLD}   (Bash 5+ | Starship | fzf | tmux | Neovim 0.12+ | Antigravity CLI)${RESET}\n"
-printf "${BOLD}======================================================================${RESET}\n\n"
+printf '\n%b======================================================================%b\n' "$BOLD" "$RESET"
+printf '%b   Gino'\''s Super Dev Env — Cross-Platform Setup Wizard%b\n' "$BOLD" "$RESET"
+printf '%b   Detected Platform: %s (%s)%b\n' "$BOLD" "$OS_TYPE" "$ARCH_TYPE" "$RESET"
+printf '%b   (Bash 5+ | Starship | fzf | tmux | Neovim 0.12+ | Antigravity CLI)%b\n' "$BOLD" "$RESET"
+printf '%b======================================================================%b\n\n' "$BOLD" "$RESET"
 
 if [[ "$DRY_RUN" == "true" ]]; then
     warn "Running in --dry-run mode. No files or packages will be modified."
@@ -222,8 +237,9 @@ MULTIPLEXER_PROMPT="$(prompt_val "Login shell startup prompt in .bash_profile (t
 
 GH_TOKEN="$DETECTED_GH_TOKEN"
 if [[ -z "$GH_TOKEN" && "$USE_DEFAULTS" == "false" ]]; then
-    read -r -s -p "$(printf "${BOLD}Optional GitHub Personal Access Token for ~/.secrets (leave blank to skip)${RESET}: ")" GH_TOKEN </dev/tty || true
-    printf "\n"
+    token_prompt="$(printf '%bOptional GitHub Personal Access Token for ~/.secrets (leave blank to skip)%b: ' "$BOLD" "$RESET")"
+    read -r -s -p "$token_prompt" GH_TOKEN </dev/tty || true
+    printf '\n'
 elif [[ -n "$GH_TOKEN" ]]; then
     info "Detected existing HOMEBREW_GITHUB_API_TOKEN (will be stored safely in chmod 600 ~/.secrets)"
 fi
@@ -241,13 +257,17 @@ fi
 resolve_github_asset_url() {
     local repo="$1"
     local asset_pattern="$2"
-    local json_payload
-    json_payload="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)"
+    local json_payload=""
+    local curl_args=(-fsSL)
+    if [[ -n "${GH_TOKEN:-}" ]]; then
+        curl_args+=(-H "Authorization: Bearer ${GH_TOKEN}")
+    fi
+    json_payload="$(curl "${curl_args[@]}" "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)"
     if [[ -z "$json_payload" ]]; then
         return 1
     fi
     if command -v python3 >/dev/null 2>&1; then
-        printf "%s" "$json_payload" | python3 -c "
+        printf '%s' "$json_payload" | python3 -c "
 import json, re, sys
 data = json.load(sys.stdin)
 pat = re.compile(sys.argv[1])
@@ -257,9 +277,9 @@ for a in data.get('assets', []):
         break
 " "$asset_pattern"
     elif command -v jq >/dev/null 2>&1; then
-        printf "%s" "$json_payload" | jq -r --arg pat "$asset_pattern" '.assets[] | select(.name | test($pat)) | .browser_download_url' | head -n 1
+        printf '%s' "$json_payload" | jq -r --arg pat "$asset_pattern" '.assets[] | select(.name | test($pat)) | .browser_download_url' | head -n 1
     else
-        printf "%s" "$json_payload" | grep -oE '"browser_download_url":[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)"/\1/' | grep -E "$asset_pattern" | head -n 1
+        printf '%s' "$json_payload" | grep -oE '"browser_download_url":[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)"/\1/' | grep -E "$asset_pattern" | head -n 1
     fi
 }
 
@@ -268,11 +288,14 @@ install_github_binary() {
     local repo="$2"
     local asset_pattern="$3"
     local bin_name="${4:-$name}"
+    local force_install="${5:-false}"
     local dest_dir="$HOME/bin"
-    [[ -w "/usr/local/bin" ]] && dest_dir="/usr/local/bin"
+    if [[ "$force_install" != "true" && -w "/usr/local/bin" ]]; then
+        dest_dir="/usr/local/bin"
+    fi
     mkdir -p "$dest_dir"
 
-    if command -v "$bin_name" >/dev/null 2>&1; then
+    if [[ "$force_install" != "true" ]] && command -v "$bin_name" >/dev/null 2>&1; then
         ok "$name ($bin_name) is already installed at $(command -v "$bin_name")."
         return 0
     fi
@@ -354,7 +377,9 @@ install_neovim_prebuilt() {
     local tmpdir
     tmpdir="$(mktemp -d)"
     curl -fsSL "$url" -o "$tmpdir/$archive_name"
-    [[ "$OS_TYPE" == "macos" ]] && xattr -c "$tmpdir/$archive_name" 2>/dev/null || true
+    if [[ "$OS_TYPE" == "macos" ]]; then
+        xattr -c "$tmpdir/$archive_name" 2>/dev/null || true
+    fi
     mkdir -p "$HOME/.local"
     tar -xzf "$tmpdir/$archive_name" -C "$tmpdir"
     local extracted_dir
@@ -450,25 +475,30 @@ bootstrap_linux_packages() {
         return 0
     fi
 
-    local sudo_cmd="sudo"
-    [[ "$(id -u)" -eq 0 ]] && sudo_cmd=""
+    local sudo_cmd=()
+    [[ "$(id -u)" -ne 0 ]] && sudo_cmd=(sudo)
 
     case "$LINUX_PKG_MGR" in
         apt)
-            $sudo_cmd apt-get update -y
-            $sudo_cmd apt-get install -y bash bash-completion tmux git curl jq tar xz-utils unzip fontconfig xclip wl-clipboard python3
+            "${sudo_cmd[@]}" apt-get update -y
+            "${sudo_cmd[@]}" apt-get install -y bash bash-completion tmux git curl jq tar xz-utils unzip fontconfig python3
+            "${sudo_cmd[@]}" apt-get install -y xclip wl-clipboard >/dev/null 2>&1 || true
             ;;
         dnf)
-            $sudo_cmd dnf install -y bash bash-completion tmux git curl jq tar xz unzip fontconfig xclip wl-clipboard python3
+            "${sudo_cmd[@]}" dnf install -y bash bash-completion tmux git curl jq tar xz unzip fontconfig python3
+            "${sudo_cmd[@]}" dnf install -y xclip wl-clipboard >/dev/null 2>&1 || true
             ;;
         yum)
-            $sudo_cmd yum install -y bash bash-completion tmux git curl jq tar xz unzip fontconfig xclip python3
+            "${sudo_cmd[@]}" yum install -y bash bash-completion tmux git curl jq tar xz unzip fontconfig python3
+            "${sudo_cmd[@]}" yum install -y xclip >/dev/null 2>&1 || true
             ;;
         pacman)
-            $sudo_cmd pacman -Sy --noconfirm bash bash-completion tmux git curl jq tar xz unzip fontconfig xclip wl-clipboard python
+            "${sudo_cmd[@]}" pacman -Sy --noconfirm bash bash-completion tmux git curl jq tar xz unzip fontconfig python
+            "${sudo_cmd[@]}" pacman -S --noconfirm xclip wl-clipboard >/dev/null 2>&1 || true
             ;;
         apk)
-            $sudo_cmd apk add --no-cache bash bash-completion tmux git curl jq tar xz unzip fontconfig xclip python3
+            "${sudo_cmd[@]}" apk add --no-cache bash bash-completion tmux git curl jq tar xz unzip fontconfig python3
+            "${sudo_cmd[@]}" apk add --no-cache xclip >/dev/null 2>&1 || true
             ;;
     esac
     ok "Installed Linux system packages via $LINUX_PKG_MGR"
@@ -511,15 +541,22 @@ if [[ "$INSTALL_DEPS" == "true" ]]; then
         fi
     fi
 
+    # Ensure fzf supports --bash (fzf >= 0.48); upgrade into ~/bin/fzf if distro fzf is older
+    FZF_FORCE="false"
+    if command -v fzf >/dev/null 2>&1 && ! fzf --bash >/dev/null 2>&1; then
+        warn "Existing fzf ($(fzf --version 2>/dev/null || echo 'old')) lacks --bash support; installing modern fzf into ~/bin/fzf..."
+        FZF_FORCE="true"
+    fi
+
     install_github_binary "starship" "starship/starship"  "$STARSHIP_PAT" "starship"
-    install_github_binary "fzf"      "junegunn/fzf"       "$FZF_PAT"      "fzf"
+    install_github_binary "fzf"      "junegunn/fzf"       "$FZF_PAT"      "fzf" "$FZF_FORCE"
     install_github_binary "ripgrep"  "BurntSushi/ripgrep" "$RG_PAT"       "rg"
     install_github_binary "fd"       "sharkdp/fd"         "$FD_PAT"       "fd"
 
     # Install SauceCodePro Nerd Font (~/Library/Fonts on macOS, ~/.local/share/fonts on Linux)
     if [[ "$OS_TYPE" == "macos" ]]; then
         FONT_DIR="$HOME/Library/Fonts"
-        if ! ls "$FONT_DIR"/*SauceCodePro* "/Library/Fonts"/*SauceCodePro* >/dev/null 2>&1; then
+        if ! compgen -G "$FONT_DIR/*SauceCodePro*" >/dev/null && ! compgen -G "/Library/Fonts/*SauceCodePro*" >/dev/null; then
             info "Installing SauceCodePro Nerd Font into $FONT_DIR..."
             if [[ "$DRY_RUN" == "false" ]]; then
                 tmpfont="$(mktemp -d)"
@@ -534,14 +571,16 @@ if [[ "$INSTALL_DEPS" == "true" ]]; then
         fi
     else
         FONT_DIR="$HOME/.local/share/fonts"
-        if ! ls "$FONT_DIR"/*SauceCodePro* "/usr/share/fonts"/**/*SauceCodePro* >/dev/null 2>&1; then
+        if ! compgen -G "$FONT_DIR/*SauceCodePro*" >/dev/null && ! (command -v fc-list >/dev/null 2>&1 && fc-list 2>/dev/null | grep -qi "SauceCodePro"); then
             info "Installing SauceCodePro Nerd Font into $FONT_DIR..."
             if [[ "$DRY_RUN" == "false" ]]; then
                 tmpfont="$(mktemp -d)"
                 curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/SourceCodePro.tar.xz" -o "$tmpfont/SourceCodePro.tar.xz"
                 mkdir -p "$FONT_DIR"
                 tar -xJf "$tmpfont/SourceCodePro.tar.xz" -C "$FONT_DIR"
-                command -v fc-cache >/dev/null 2>&1 && fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
+                if command -v fc-cache >/dev/null 2>&1; then
+                    fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
+                fi
                 rm -rf "$tmpfont"
                 ok "Installed SauceCodePro Nerd Font into $FONT_DIR"
             fi
@@ -552,7 +591,7 @@ if [[ "$INSTALL_DEPS" == "true" ]]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 4. Back Up Existing Dotfiles to ~/.dev-env-backup/<timestamp>
+# 4. Back Up Existing Non-Symlink Dotfiles to ~/.dev-env-backup/<timestamp>
 # -----------------------------------------------------------------------------
 TARGET_FILES=(
     ".bash_profile"
@@ -570,10 +609,12 @@ TARGET_FILES=(
     "bin/dev-copy"
 )
 
-info "Backing up existing dotfiles to $BACKUP_DIR ..."
+BACKED_UP_ANY=false
+info "Checking existing dotfiles for backup ($BACKUP_DIR) ..."
 for rel in "${TARGET_FILES[@]}"; do
     src="$HOME/$rel"
-    if [[ -f "$src" ]]; then
+    if [[ -f "$src" && ! -L "$src" ]]; then
+        BACKED_UP_ANY=true
         if [[ "$DRY_RUN" == "true" ]]; then
             info "[DRY-RUN] Would back up $src -> $BACKUP_DIR/$rel"
         else
@@ -582,7 +623,13 @@ for rel in "${TARGET_FILES[@]}"; do
         fi
     fi
 done
-[[ "$DRY_RUN" == "false" ]] && ok "Backup saved to $BACKUP_DIR"
+if [[ "$DRY_RUN" == "false" ]]; then
+    if [[ "$BACKED_UP_ANY" == "true" ]]; then
+        ok "Backup saved to $BACKUP_DIR"
+    else
+        info "No non-symlink dotfiles needed backup (already linked)."
+    fi
+fi
 
 # -----------------------------------------------------------------------------
 # 5. Create/Update ~/.secrets (chmod 600, untracked)
@@ -597,13 +644,20 @@ else
     chmod 600 "$SECRETS_FILE"
     if [[ -n "$GH_TOKEN" ]]; then
         if grep -q "HOMEBREW_GITHUB_API_TOKEN=" "$SECRETS_FILE" 2>/dev/null; then
-            python3 -c '
+            if command -v python3 >/dev/null 2>&1; then
+                python3 -c '
 import re, sys
 p, tok = sys.argv[1], sys.argv[2]
 txt = open(p).read()
 txt = re.sub(r"^#?\s*(export\s+)?HOMEBREW_GITHUB_API_TOKEN=.*$", f"export HOMEBREW_GITHUB_API_TOKEN=\"{tok}\"", txt, flags=re.M)
 open(p, "w").write(txt)
 ' "$SECRETS_FILE" "$GH_TOKEN"
+            else
+                tmpsec="$(mktemp)"
+                grep -vE '^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?HOMEBREW_GITHUB_API_TOKEN=' "$SECRETS_FILE" > "$tmpsec" || true
+                printf 'export HOMEBREW_GITHUB_API_TOKEN="%s"\n' "$GH_TOKEN" >> "$tmpsec"
+                mv "$tmpsec" "$SECRETS_FILE"
+            fi
         else
             printf '\nexport HOMEBREW_GITHUB_API_TOKEN="%s"\n' "$GH_TOKEN" >> "$SECRETS_FILE"
         fi
@@ -613,18 +667,18 @@ open(p, "w").write(txt)
 fi
 
 # -----------------------------------------------------------------------------
-# 6. Render & Install Templates
+# 6. Symlink Static Configs & Render Templates
 # -----------------------------------------------------------------------------
-install_file() {
+link_file() {
     local src="$1"
     local dest="$2"
     if [[ "$DRY_RUN" == "true" ]]; then
-        info "[DRY-RUN] Would install $src -> $dest"
+        info "[DRY-RUN] Would symlink $dest -> $src"
         return
     fi
     mkdir -p "$(dirname "$dest")"
-    cp "$src" "$dest"
-    ok "Installed $dest"
+    ln -sfn "$src" "$dest"
+    ok "Linked $dest -> $src"
 }
 
 render_template() {
@@ -635,6 +689,7 @@ render_template() {
         return
     fi
     mkdir -p "$(dirname "$dest")"
+    [[ -L "$dest" ]] && rm -f "$dest"
     if command -v python3 >/dev/null 2>&1; then
         python3 -c '
 import sys
@@ -657,32 +712,32 @@ open(dest, "w").write(content)
     ok "Rendered $dest"
 }
 
-# Install Bash & Readline configs
+# Render login profile template & symlink static Bash/Readline configs
 render_template "$REPO_DIR/templates/bash/bash_profile.tmpl" "$HOME/.bash_profile"
-render_template "$REPO_DIR/templates/bash/bashrc.tmpl"       "$HOME/.bashrc"
-render_template "$REPO_DIR/templates/bash/alias.tmpl"        "$HOME/.alias"
-install_file    "$REPO_DIR/templates/bash/alias_kubectl"     "$HOME/.alias_kubectl"
-install_file    "$REPO_DIR/templates/bash/inputrc"           "$HOME/.inputrc"
+link_file       "$REPO_DIR/templates/bash/bashrc"            "$HOME/.bashrc"
+link_file       "$REPO_DIR/templates/bash/alias"             "$HOME/.alias"
+link_file       "$REPO_DIR/templates/bash/alias_kubectl"     "$HOME/.alias_kubectl"
+link_file       "$REPO_DIR/templates/bash/inputrc"           "$HOME/.inputrc"
 
-# Install Starship prompt config
-install_file    "$REPO_DIR/templates/starship/starship.toml" "$HOME/.config/starship.toml"
+# Symlink Starship prompt config
+link_file       "$REPO_DIR/templates/starship/starship.toml" "$HOME/.config/starship.toml"
 
-# Install tmux & screen configs
-install_file    "$REPO_DIR/templates/tmux/tmux.conf"         "$HOME/.tmux.conf"
-install_file    "$REPO_DIR/templates/tmux/screenrc"          "$HOME/.screenrc"
+# Symlink tmux & screen configs
+link_file       "$REPO_DIR/templates/tmux/tmux.conf"         "$HOME/.tmux.conf"
+link_file       "$REPO_DIR/templates/tmux/screenrc"          "$HOME/.screenrc"
 
-# Install Neovim & classic Vim configs
-install_file    "$REPO_DIR/templates/nvim/init.lua"          "$HOME/.config/nvim/init.lua"
-install_file    "$REPO_DIR/templates/nvim/vimrc"             "$HOME/.vimrc"
+# Symlink Neovim & classic Vim configs
+link_file       "$REPO_DIR/templates/nvim/init.lua"          "$HOME/.config/nvim/init.lua"
+link_file       "$REPO_DIR/templates/nvim/vimrc"             "$HOME/.vimrc"
 
-# Install ade launcher and universal clipboard helper (bin/dev-copy)
-install_file    "$REPO_DIR/bin/ade"                          "$HOME/bin/ade"
-install_file    "$REPO_DIR/bin/dev-copy"                     "$HOME/bin/dev-copy"
+# Symlink ade launcher and universal clipboard helper (bin/dev-copy)
 if [[ "$DRY_RUN" == "false" ]]; then
-    chmod +x "$HOME/bin/ade" "$HOME/bin/dev-copy"
+    chmod +x "$REPO_DIR/bin/ade" "$REPO_DIR/bin/dev-copy"
 fi
+link_file       "$REPO_DIR/bin/ade"                          "$HOME/bin/ade"
+link_file       "$REPO_DIR/bin/dev-copy"                     "$HOME/bin/dev-copy"
 
-# Install / Merge Antigravity CLI settings.json
+# Render / Merge Antigravity CLI settings.json
 if [[ "$DRY_RUN" == "true" ]]; then
     info "[DRY-RUN] Would update $EXISTING_AGY_SETTINGS with editor=nvim, project=$GCP_PROJECT"
 else
@@ -690,7 +745,7 @@ else
     if command -v python3 >/dev/null 2>&1; then
         python3 -c '
 import json, os, sys
-tmpl_path, target_path, proj, loc, ws, repo_parent = sys.argv[1:7]
+tmpl_path, target_path, proj, loc, ws, repo_dir = sys.argv[1:7]
 base = json.load(open(tmpl_path))
 base.pop("_comment", None)
 existing = {}
@@ -706,7 +761,7 @@ merged["editorMode"] = "vim"
 merged["gcp"] = {"project": proj, "location": loc}
 
 trusted = list(existing.get("trustedWorkspaces", []))
-for path in [ws, os.path.join(repo_parent, "dev-env")]:
+for path in [ws, repo_dir]:
     if path and path not in trusted:
         trusted.append(path)
 merged["trustedWorkspaces"] = trusted
@@ -714,7 +769,7 @@ merged["trustedWorkspaces"] = trusted
 with open(target_path, "w") as f:
     json.dump(merged, f, indent=2)
     f.write("\n")
-' "$REPO_DIR/templates/antigravity/settings.json.tmpl" "$EXISTING_AGY_SETTINGS" "$GCP_PROJECT" "$GCP_LOCATION" "$WORKSPACE_DIR" "$(dirname "$REPO_DIR")"
+' "$REPO_DIR/templates/antigravity/settings.json.tmpl" "$EXISTING_AGY_SETTINGS" "$GCP_PROJECT" "$GCP_LOCATION" "$WORKSPACE_DIR" "$REPO_DIR"
     else
         render_template "$REPO_DIR/templates/antigravity/settings.json.tmpl" "$EXISTING_AGY_SETTINGS"
     fi
@@ -729,7 +784,7 @@ if [[ "$OS_TYPE" == "macos" && "$CONFIGURE_ITERM_FONT" == "true" && -f "$ITERM_P
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY-RUN] Would update iTerm2 Normal Font / Non Ascii Font to 'SauceCodeProNF-SemiBold 14'"
     else
-        python3 -c '
+        if python3 -c '
 import plistlib, sys
 p = sys.argv[1]
 with open(p, "rb") as f:
@@ -739,7 +794,11 @@ for bm in data.get("New Bookmarks", []):
     bm["Non Ascii Font"] = "SauceCodeProNF-SemiBold 14"
 with open(p, "wb") as f:
     plistlib.dump(data, f)
-' "$ITERM_PLIST" 2>/dev/null && ok "Updated iTerm2 profile font to 'SauceCodeProNF-SemiBold 14'" || warn "Could not auto-update iTerm2 plist; set font manually in iTerm2 -> Settings -> Profiles -> Text."
+' "$ITERM_PLIST" 2>/dev/null; then
+            ok "Updated iTerm2 profile font to 'SauceCodeProNF-SemiBold 14'"
+        else
+            warn "Could not auto-update iTerm2 plist; set font manually in iTerm2 -> Settings -> Profiles -> Text."
+        fi
     fi
 fi
 
@@ -764,7 +823,11 @@ if [[ -n "$PREFERRED_BASH" && "${SHELL:-}" != *bash* ]]; then
                 info "Adding $PREFERRED_BASH to /etc/shells (requires sudo)..."
                 echo "$PREFERRED_BASH" | sudo tee -a /etc/shells >/dev/null || true
             fi
-            chsh -s "$PREFERRED_BASH" && ok "Default login shell changed to $PREFERRED_BASH" || warn "Could not change shell automatically; run: chsh -s $PREFERRED_BASH"
+            if chsh -s "$PREFERRED_BASH"; then
+                ok "Default login shell changed to $PREFERRED_BASH"
+            else
+                warn "Could not change shell automatically; run: chsh -s $PREFERRED_BASH"
+            fi
         fi
     else
         info "Tip: To make Bash your login shell on this machine, run: chsh -s $PREFERRED_BASH"
@@ -778,16 +841,20 @@ if command -v nvim >/dev/null 2>&1; then
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY-RUN] Would bootstrap Neovim lazy.nvim plugins headlessly"
     else
-        info "Bootstrapping Neovim 0.12+ plugins (lazy.nvim, telescope, gitsigns, oil)..."
+        info "Bootstrapping Neovim 0.12+ plugins (lazy.nvim, treesitter, telescope, gitsigns, oil)..."
         nvim --headless "+Lazy! sync" +qa >/dev/null 2>&1 || true
         ok "Neovim 0.12+ plugins synced."
     fi
 fi
 
-printf "\n${GREEN}${BOLD}======================================================================${RESET}\n"
-printf "${GREEN}${BOLD}   Gino's Super Dev Env Installation Complete! (%s / %s)${RESET}\n" "$OS_TYPE" "$ARCH_TYPE"
-printf "${GREEN}${BOLD}======================================================================${RESET}\n"
-printf "Next steps:\n"
-printf "  1. Reload your shell:  ${CYAN}source ~/.bash_profile${RESET}\n"
-printf "  2. Launch IDE layout:  ${CYAN}ade${RESET} (or ${CYAN}tdev${RESET})\n"
-printf "  3. Backup location:    ${CYAN}%s${RESET}\n\n" "$BACKUP_DIR"
+printf '\n%b%b======================================================================%b\n' "$GREEN" "$BOLD" "$RESET"
+printf '%b%b   Gino'\''s Super Dev Env Installation Complete! (%s / %s)%b\n' "$GREEN" "$BOLD" "$OS_TYPE" "$ARCH_TYPE" "$RESET"
+printf '%b%b======================================================================%b\n' "$GREEN" "$BOLD" "$RESET"
+printf 'Next steps:\n'
+printf '  1. Reload your shell:  %bsource ~/.bash_profile%b\n' "$CYAN" "$RESET"
+printf '  2. Launch IDE layout:  %bade%b (or %btdev%b)\n' "$CYAN" "$RESET" "$CYAN" "$RESET"
+if [[ "$BACKED_UP_ANY" == "true" ]]; then
+    printf '  3. Backup location:    %b%s%b\n\n' "$CYAN" "$BACKUP_DIR" "$RESET"
+else
+    printf '  3. Static configs are symlinked directly to %b%s%b\n\n' "$CYAN" "$REPO_DIR" "$RESET"
+fi
